@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>안내직(리셉션) 근무표 자동 생성</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --a: #2563eb;  --a-bg: #e7efff;
+    --b: #059669;  --b-bg: #e3f6ee;
+    --off: #9ca3af; --off-bg: #f3f4f6;
+    --holiday: #dc2626; --holiday-bg: #fdeaea;
+    --sun: #dc2626; --sat: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Pretendard", "Malgun Gothic", "맑은 고딕", -apple-system, sans-serif;
+    background: var(--bg); color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 18px 64px; }
+
+  header.page { text-align: center; margin-bottom: 22px; }
+  header.page .sub { color: var(--muted); font-size: 13px; letter-spacing: .05em; }
+  header.page h1 { margin: 6px 0 0; font-size: clamp(20px, 3.6vw, 30px); font-weight: 800; }
+  header.page h1 #title-month { color: var(--a); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; box-shadow: 0 4px 24px rgba(17,24,39,.06);
+    overflow: hidden;
+  }
+
+  /* Controls */
+  .controls { padding: 18px 20px; margin-bottom: 18px; }
+  .ctrl-grid { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  select, input[type="number"] {
+    font: inherit; padding: 9px 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff; color: var(--ink); min-width: 96px;
+  }
+  .btn {
+    font: inherit; font-weight: 700; cursor: pointer; border: none;
+    padding: 10px 18px; border-radius: 10px; background: var(--a); color: #fff;
+  }
+  .btn.ghost { background: #eef2f7; color: var(--ink); }
+  .btn:hover { filter: brightness(.96); }
+  .hint {
+    margin-top: 14px; font-size: 13px; color: var(--muted);
+    background: #fbfcfe; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 14px;
+  }
+  .hint b { color: var(--ink); }
+
+  /* Calendar */
+  table.cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.cal thead th {
+    padding: 13px 0; font-size: 14px; font-weight: 700;
+    border-bottom: 2px solid var(--line); background: #fbfcfe;
+  }
+  table.cal thead th.sun { color: var(--sun); }
+  table.cal thead th.sat { color: var(--sat); }
+  table.cal td {
+    border: 1px solid var(--line); vertical-align: top; height: 96px; padding: 8px; position: relative;
+  }
+  td.empty { background: #fafbfc; }
+  .daynum { font-size: 14px; font-weight: 700; }
+  td.sun .daynum { color: var(--sun); }
+  td.sat .daynum { color: var(--sat); }
+  .holiday-name { font-size: 11px; color: var(--holiday); margin-top: 2px; font-weight: 600; line-height: 1.2; }
+  .badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    margin-top: 10px; min-width: 40px; padding: 5px 10px; border-radius: 8px;
+    font-size: 14px; font-weight: 800;
+  }
+  .badge.A { color: var(--a); background: var(--a-bg); }
+  .badge.B { color: var(--b); background: var(--b-bg); }
+  .badge.off { color: var(--off); background: var(--off-bg); font-weight: 700; }
+  td.shiftA { background: linear-gradient(180deg, rgba(37,99,235,.04), transparent); }
+  td.shiftB { background: linear-gradient(180deg, rgba(5,150,105,.04), transparent); }
+  td.shiftHoliday { background: var(--holiday-bg); }
+
+  /* Panels */
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+  .panel { padding: 18px 20px; }
+  .panel h2 { margin: 0 0 12px; font-size: 15px; font-weight: 800; }
+  .legend-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
+  .chip {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 34px; height: 26px; border-radius: 7px; font-weight: 800; font-size: 13px; flex: none;
+  }
+  .chip.A { color: var(--a); background: var(--a-bg); }
+  .chip.B { color: var(--b); background: var(--b-bg); }
+  .chip.off { color: var(--off); background: var(--off-bg); }
+  .chip.hol { color: var(--holiday); background: var(--holiday-bg); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px; background: #fbfcfe; }
+  .stat .label { font-size: 12.5px; color: var(--muted); }
+  .stat .value { font-size: 24px; font-weight: 800; margin-top: 3px; }
+  .stat.a .value { color: var(--a); }
+  .stat.b .value { color: var(--b); }
+
+  /* Collapsible (holidays + rules) */
+  details.card { margin-top: 18px; }
+  details > summary {
+    list-style: none; cursor: pointer; padding: 16px 20px;
+    font-weight: 800; font-size: 15px; display: flex; justify-content: space-between; align-items: center;
+  }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary .arrow { color: var(--muted); font-weight: 700; transition: transform .2s; }
+  details[open] > summary .arrow { transform: rotate(90deg); }
+  .details-body { padding: 0 20px 20px; }
+
+  .hol-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .hol-item { display: flex; gap: 8px; align-items: center; }
+  .hol-item input[type="number"] { min-width: 70px; width: 70px; }
+  .hol-item input[type="text"] { flex: 1; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .hol-item .del { cursor: pointer; border: none; background: var(--holiday-bg); color: var(--holiday); border-radius: 8px; padding: 7px 11px; font-weight: 800; }
+  .hol-meta { font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 34px; }
+
+  .rules-list { margin: 0; padding-left: 0; list-style: none; counter-reset: r; }
+  .rules-list li { padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; line-height: 1.5; }
+  .rules-list li:last-child { border-bottom: none; }
+  .rules-list li b { color: var(--a); }
+
+  .toolbar { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+
+  footer.note { text-align: center; color: var(--muted); font-size: 12px; margin-top: 22px; line-height: 1.6; }
+
+  @media (max-width: 720px) {
+    .panels { grid-template-columns: 1fr; }
+    table.cal td { height: 76px; padding: 5px; }
+    .badge { min-width: 30px; padding: 4px 7px; font-size: 13px; margin-top: 6px; }
+    .holiday-name { font-size: 9.5px; }
+    .ctrl-grid { gap: 12px; }
+  }
+  @media print {
+    body { background: #fff; }
+    .controls, details.card, .toolbar, footer.note { display: none !important; }
+    .card { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="page">
+      <div class="sub">SINOKOR · 서울 안내직(리셉션) 근무표</div>
+      <h1><span id="title-month"></span> 안내직(리셉션) 근무표</h1>
+    </header>
+
+    <!-- Controls -->
+    <div class="card controls">
+      <div class="ctrl-grid">
+        <div class="field">
+          <label for="year">연도</label>
+          <select id="year"></select>
+        </div>
+        <div class="field">
+          <label for="month">월</label>
+          <select id="month"></select>
+        </div>
+        <div class="field">
+          <label for="start">1일 첫 평일 근무자</label>
+          <select id="start">
+            <option value="A">A 부터 시작</option>
+            <option value="B">B 부터 시작</option>
+          </select>
+        </div>
+        <button class="btn" id="gen">근무표 생성</button>
+      </div>
+      <div class="hint" id="hint"></div>
+    </div>
+
+    <!-- Calendar -->
+    <div class="card">
+      <table class="cal">
+        <thead>
+          <tr>
+            <th class="sun">일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th class="sat">토</th>
+          </tr>
+        </thead>
+        <tbody id="cal-body"></tbody>
+      </table>
+    </div>
+
+    <!-- Panels -->
+    <div class="panels">
+      <div class="card panel">
+        <h2>범례</h2>
+        <div class="legend-row"><span class="chip A">A</span> A 근무자</div>
+        <div class="legend-row"><span class="chip B">B</span> B 근무자</div>
+        <div class="legend-row"><span class="chip off">휴</span> 주말 휴무</div>
+        <div class="legend-row"><span class="chip hol">휴</span> 공휴일 휴무</div>
+      </div>
+      <div class="card panel">
+        <h2>월간 집계</h2>
+        <div class="stats">
+          <div class="stat a"><div class="label">A 근무일수</div><div class="value" id="stat-a">-</div></div>
+          <div class="stat b"><div class="label">B 근무일수</div><div class="value" id="stat-b">-</div></div>
+          <div class="stat"><div class="label">차이 (A − B)</div><div class="value" id="stat-diff">-</div></div>
+          <div class="stat"><div class="label">평일 근무 총합</div><div class="value" id="stat-total">-</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Holidays editor -->
+    <details class="card" id="hol-card">
+      <summary>공휴일 편집 <span class="arrow">▶</span></summary>
+      <div class="details-body">
+        <p style="margin:0 0 12px; font-size:13px; color:var(--muted);">
+          선택한 월의 공휴일입니다. 임시공휴일·휴무 지정일을 추가하거나 수정하면 근무표가 자동으로 다시 계산됩니다.
+          (2026년은 법정·대체공휴일이 기본 입력되어 있습니다.)
+        </p>
+        <div class="hol-list" id="hol-list"></div>
+        <button class="btn ghost" id="add-hol">+ 공휴일 추가</button>
+      </div>
+    </details>
+
+    <!-- Rules -->
+    <details class="card">
+      <summary>안내직 격일 근무 운영 규칙 <span class="arrow">▶</span></summary>
+      <div class="details-body">
+        <ol class="rules-list">
+          <li><b>근무 패턴</b> — 평일(월~금)에만 근무하며, A·B 두 명이 격일로 교대 근무</li>
+          <li><b>시작 순번</b> — 매월 1일 첫 평일 근무자는 전월 마지막 근무자의 반대편</li>
+          <li><b>주말 처리</b> — 토·일요일은 양쪽 모두 휴무</li>
+          <li><b>공휴일 처리</b> — 공휴일은 양쪽 모두 휴무, 공휴일 다음 평일은 순번 유지</li>
+          <li><b>월간 정산</b> — 월말 기준 A·B 근무일수 차이가 1일 이내가 되도록 유지</li>
+          <li><b>누적 정산</b> — 월별 차이가 발생하면 다음 달 시작 순번 조정으로 보정</li>
+          <li><b>휴가/결근</b> — 사전 협의 후 상호 대체 출근</li>
+          <li><b>인수인계</b> — 매 근무 종료 시 미처리 업무·예약·민원 사항을 공용 노트에 기록</li>
+          <li><b>스케줄 공지</b> — 익월 근무표는 매월 25일까지 확정·공유</li>
+          <li><b>임시공휴일</b> — 지정 시 즉시 재공지하고 순번 조정 여부 협의</li>
+        </ol>
+      </div>
+    </details>
+
+    <div class="toolbar">
+      <button class="btn ghost" id="print">인쇄 / PDF 저장</button>
+    </div>
+
+    <footer class="note" id="footer"></footer>
+  </div>
+
+<script>
+/* ===================== 공휴일 데이터 ===================== */
+// 2026년 대한민국 법정공휴일 + 대체공휴일 (+ 회사 휴무: 근로자의 날, 지방선거일)
+const HOLIDAYS = {
+  2026: {
+    "1-1": "신정",
+    "2-16": "설날 연휴", "2-17": "설날", "2-18": "설날 연휴",
+    "3-1": "삼일절", "3-2": "대체공휴일(삼일절)",
+    "5-1": "근로자의 날", "5-5": "어린이날",
+    "5-24": "부처님오신날", "5-25": "대체공휴일(부처님오신날)",
+    "6-3": "전국동시지방선거", "6-6": "현충일",
+    "8-15": "광복절", "8-17": "대체공휴일(광복절)",
+    "9-24": "추석 연휴", "9-25": "추석", "9-26": "추석 연휴",
+    "10-3": "개천절", "10-5": "대체공휴일(개천절)", "10-9": "한글날",
+    "12-25": "성탄절"
+  }
+};
+// 연도 정보가 없을 때 자동 입력되는 양력 고정 공휴일 (음력·대체·임시는 직접 추가)
+const FIXED_SOLAR = {
+  "1-1": "신정", "3-1": "삼일절", "5-1": "근로자의 날", "5-5": "어린이날",
+  "6-6": "현충일", "8-15": "광복절", "10-3": "개천절", "10-9": "한글날", "12-25": "성탄절"
+};
+
+function defaultHolidays(year, month) {
+  const src = HOLIDAYS[year] || FIXED_SOLAR;
+  const list = [];
+  for (const key in src) {
+    const [m, d] = key.split("-").map(Number);
+    if (m === month) list.push({ day: d, name: src[key] });
+  }
+  list.sort((a, b) => a.day - b.day);
+  return list;
+}
+
+/* ===================== 상태 ===================== */
+const WEEKDAY_KR = ["일", "월", "화", "수", "목", "금", "토"];
+let monthHolidays = []; // [{day, name}]
+
+const $ = (id) => document.getElementById(id);
+
+/* ===================== 초기화 ===================== */
+(function initSelectors() {
+  const yearSel = $("year"), monthSel = $("month");
+  for (let y = 2025; y <= 2030; y++) {
+    const o = document.createElement("option"); o.value = y; o.textContent = y + "년"; yearSel.appendChild(o);
+  }
+  for (let m = 1; m <= 12; m++) {
+    const o = document.createElement("option"); o.value = m; o.textContent = m + "월"; monthSel.appendChild(o);
+  }
+  // 기본값: 익월 (오늘 기준 다음 달)
+  const now = new Date();
+  let dy = now.getFullYear(), dm = now.getMonth() + 2; // +1 현재월, +1 익월
+  if (dm > 12) { dm -= 12; dy += 1; }
+  yearSel.value = dy; monthSel.value = dm;
+})();
+
+function loadHolidaysForMonth() {
+  monthHolidays = defaultHolidays(+$("year").value, +$("month").value);
+  renderHolidayEditor();
+}
+
+/* ===================== 공휴일 편집기 ===================== */
+function renderHolidayEditor() {
+  const wrap = $("hol-list");
+  wrap.innerHTML = "";
+  const year = +$("year").value, month = +$("month").value;
+  monthHolidays.forEach((h, i) => {
+    const row = document.createElement("div");
+    row.className = "hol-item";
+    const wd = new Date(year, month - 1, h.day).getDay();
+    row.innerHTML =
+      `<input type="number" min="1" max="31" value="${h.day}" data-i="${i}" data-k="day">` +
+      `<span class="hol-meta">${month}/${h.day} (${WEEKDAY_KR[wd]})</span>` +
+      `<input type="text" value="${h.name.replace(/"/g, '&quot;')}" data-i="${i}" data-k="name" placeholder="공휴일명">` +
+      `<button class="del" data-i="${i}">삭제</button>`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll("input").forEach(inp => {
+    inp.addEventListener("change", e => {
+      const i = +e.target.dataset.i, k = e.target.dataset.k;
+      monthHolidays[i][k] = k === "day" ? +e.target.value : e.target.value;
+      renderHolidayEditor(); generate();
+    });
+  });
+  wrap.querySelectorAll(".del").forEach(btn => {
+    btn.addEventListener("click", e => {
+      monthHolidays.splice(+e.target.dataset.i, 1);
+      renderHolidayEditor(); generate();
+    });
+  });
+}
+
+$("add-hol").addEventListener("click", () => {
+  monthHolidays.push({ day: 1, name: "임시공휴일" });
+  monthHolidays.sort((a, b) => a.day - b.day);
+  renderHolidayEditor(); generate();
+});
+
+/* ===================== 근무표 생성 (운영규칙 반영) ===================== */
+function generate() {
+  const year = +$("year").value, month = +$("month").value, start = $("start").value;
+  const other = start === "A" ? "B" : "A";
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const holidayMap = {};
+  monthHolidays.forEach(h => { if (h.day >= 1 && h.day <= daysInMonth) holidayMap[h.day] = h.name; });
+
+  const cells = []; // {day, type:'A'|'B'|'weekend'|'holiday', name?}
+  let workIdx = 0;  // 실제 근무 평일 카운터 (공휴일은 순번 미소모)
+  let countA = 0, countB = 0, lastWorker = null;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const wd = new Date(year, month - 1, d).getDay();
+    if (wd === 0 || wd === 6) {
+      cells.push({ day: d, type: "weekend", wd });
+    } else if (holidayMap[d]) {
+      cells.push({ day: d, type: "holiday", name: holidayMap[d], wd });
+    } else {
+      const worker = (workIdx % 2 === 0) ? start : other;
+      workIdx++;
+      if (worker === "A") countA++; else countB++;
+      lastWorker = worker;
+      cells.push({ day: d, type: worker, wd });
+    }
+  }
+
+  renderCalendar(year, month, cells);
+  renderStats(countA, countB);
+  renderHint(year, month, start, lastWorker);
+  $("title-month").textContent = `${year}년 ${month}월`;
+  document.title = `${year}년 ${month}월 안내직 근무표`;
+}
+
+function renderCalendar(year, month, cells) {
+  const body = $("cal-body");
+  body.innerHTML = "";
+  const firstWd = new Date(year, month - 1, 1).getDay(); // 0=일
+
+  let tr = document.createElement("tr");
+  // 앞 빈칸
+  for (let i = 0; i < firstWd; i++) tr.appendChild(emptyCell());
+
+  cells.forEach(c => {
+    if (c.wd === 0 && tr.children.length) { body.appendChild(tr); tr = document.createElement("tr"); }
+    tr.appendChild(dayCell(c));
+    if (c.wd === 6) { body.appendChild(tr); tr = document.createElement("tr"); }
+  });
+  // 남은 칸
+  while (tr.children.length > 0 && tr.children.length < 7) tr.appendChild(emptyCell());
+  if (tr.children.length) body.appendChild(tr);
+}
+
+function emptyCell() {
+  const td = document.createElement("td");
+  td.className = "empty";
+  return td;
+}
+
+function dayCell(c) {
+  const td = document.createElement("td");
+  if (c.type === "holiday") td.classList.add("shiftHoliday");
+  else if (c.type === "A") td.classList.add("shiftA");
+  else if (c.type === "B") td.classList.add("shiftB");
+  if (c.wd === 0) td.classList.add("sun");
+  if (c.wd === 6) td.classList.add("sat");
+
+  const num = document.createElement("div");
+  num.className = "daynum"; num.textContent = c.day;
+  td.appendChild(num);
+
+  if (c.type === "holiday") {
+    const hn = document.createElement("div");
+    hn.className = "holiday-name"; hn.textContent = c.name;
+    td.appendChild(hn);
+  }
+
+  const badge = document.createElement("div");
+  if (c.type === "A" || c.type === "B") { badge.className = "badge " + c.type; badge.textContent = c.type; }
+  else { badge.className = "badge off"; badge.textContent = "휴무"; }
+  td.appendChild(badge);
+  return td;
+}
+
+function renderStats(a, b) {
+  $("stat-a").textContent = a + "일";
+  $("stat-b").textContent = b + "일";
+  const diff = a - b;
+  $("stat-diff").textContent = (diff > 0 ? "+" : "") + diff + "일";
+  $("stat-total").textContent = (a + b) + "일";
+}
+
+function renderHint(year, month, start, lastWorker) {
+  let nm = month + 1, ny = year;
+  if (nm > 12) { nm = 1; ny += 1; }
+  const nextStart = lastWorker === "A" ? "B" : (lastWorker === "B" ? "A" : "-");
+  $("hint").innerHTML =
+    `이번 달 첫 평일 근무자: <b>${start}</b> · 이번 달 마지막 근무자: <b>${lastWorker || "-"}</b> ` +
+    `→ 운영규칙 2항에 따라 <b>${ny}년 ${nm}월</b>의 1일 첫 평일 근무자는 <b>${nextStart}</b>로 설정하세요.`;
+}
+
+/* ===================== 이벤트 ===================== */
+$("year").addEventListener("change", () => { loadHolidaysForMonth(); generate(); });
+$("month").addEventListener("change", () => { loadHolidaysForMonth(); generate(); });
+$("start").addEventListener("change", generate);
+$("gen").addEventListener("click", generate);
+$("print").addEventListener("click", () => window.print());
+
+$("footer").innerHTML =
+  "운영규칙(운영규칙.xlsx) 자동 반영 · 평일만 A·B 격일 교대, 주말·공휴일 양쪽 휴무, 공휴일은 순번 미소모<br>" +
+  "다음 달 근무표는 위 안내에 따라 시작 근무자만 바꿔 생성하세요. (누적 차이 보정 시 시작 근무자 조정)";
+
+/* 최초 실행 */
+loadHolidaysForMonth();
+generate();
+</script>
+</body>
+</html>
